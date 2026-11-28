@@ -82,7 +82,7 @@ public class Simulation {
         }
         return Map.of("source",source,"from",from,"to",to,"as_of",end,"limits",limits,
             "fixed",replay(candidates,capital,fixed,false,limits,begin,end),"proportional",replay(candidates,capital,percent,true,limits,begin,end),
-            "caveat",(favorites?"STRATÉGIE « FAVORIS, 50 % DU CAPITAL » : argent fictif, plafonds de risque volontairement ignorés pour montrer la stratégie telle quelle. Historique 2019-2026 : 72 % des séries de 3 mois ruinées (voir docs/validation/LEVERAGE_50_SIMULATION.json). ":"")+"Mises calculées selon vos règles, pas des montants historiquement proposés par Atlas. Limites actuelles appliquées à toute la période ; pauses historiques non reconstituées. Cotes enregistrées à la détection, disponibilité chez le bookmaker non garantie. Les gains ne rechargent pas les plafonds de pertes. Capital total = disponible + mises ouvertes à leur coût ; aucune valorisation en direct. Aucun pari placé.");
+            "caveat",(favorites?"STRATÉGIE « FAVORIS, 50 % DU CAPITAL » : argent fictif, plafonds de risque volontairement ignorés pour montrer la stratégie telle quelle. Historique 2019-2026 : 89 % des séries de 3 mois ruinées (voir docs/validation/LEVERAGE_50_SIMULATION.json). ":"")+"Mises calculées selon vos règles, pas des montants historiquement proposés par Atlas. Limites actuelles appliquées à toute la période ; pauses historiques non reconstituées. Cotes enregistrées à la détection, disponibilité chez le bookmaker non garantie. Les gains ne rechargent pas les plafonds de pertes. Capital total = disponible + mises ouvertes à leur coût ; aucune valorisation en direct. Aucun pari placé.");
     }
     static class Open {
         Candidate c;BigDecimal stake;Map<String,Object> row;
