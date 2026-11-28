@@ -57,6 +57,25 @@ class SimulationApiTest extends PostgresTest {
      "50 % reste refusé hors de la stratégie favoris");
    assertEquals(0,db.queryForObject("SELECT count(*) FROM manual_bet",Integer.class));
  }
+ @Autowired FreeFootballResults freeResults;
+ /** Le suivi « favoris » a besoin du résultat de matchs sans pari virtuel : source gratuite, sans quota payant. */
+ @Test void freeResultsSettleFinishedMatchesWithoutPaperBet(){
+   freeResults.resetThrottle();
+   db.update("INSERT INTO competition VALUES ('soccer_epl','soccer','Premier League') ON CONFLICT DO NOTHING");
+   for(String id:new String[]{"free-1","other-1","free-late"}){
+     String start=id.equals("free-late")?"now()-interval '1 hour'":"now()-interval '3 hours'";
+     db.update("INSERT INTO event VALUES (?,'soccer_epl','odds-api',?,"+start+",'SCHEDULED')",id,id);
+     for(String side:new String[]{"home","away"}){
+       db.update("INSERT INTO participant VALUES (?,'soccer',?) ON CONFLICT DO NOTHING",id+side,id+" "+side);
+       db.update("INSERT INTO event_participant VALUES (?,?,?)",id,side,id+side);
+     }
+   }
+   pipeline.settle(java.time.Instant.now());
+   assertEquals("COMPLETE",db.queryForObject("SELECT status FROM event WHERE id='free-1'",String.class));
+   assertEquals("free-football:fotmob",db.queryForObject("SELECT source FROM result_snapshot WHERE event_id='free-1'",String.class));
+   assertEquals("SCHEDULED",db.queryForObject("SELECT status FROM event WHERE id='other-1'",String.class),"aucune source : pas de résultat inventé");
+   assertEquals("SCHEDULED",db.queryForObject("SELECT status FROM event WHERE id='free-late'",String.class),"match pas encore terminé");
+ }
  @Test void researchAndDeliveredUseDistinctEvidenceAndRespectEndDate(){
    pipeline.runOnce();outbox.dispatch();
    String event=db.queryForObject("SELECT id FROM event WHERE competition='demo_soccer'",String.class);

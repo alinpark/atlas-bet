@@ -89,6 +89,66 @@ def find_match(competition, home, away, starts):
     return matches[0], observed
 
 
+def winner(hg, ag):
+    return 'home' if hg > ag else 'away' if hg < ag else 'draw'
+
+
+def fotmob_result(competition, home, away, starts):
+    """Score à 90 minutes uniquement (raison « FT ») ; prolongation, tirs au but ou doute → None."""
+    league=COMPETITIONS[competition][0]
+    data,_=fetch(BASE+'matches?date='+starts.strftime('%Y%m%d'), 900)
+    found=[]
+    for group in data.get('leagues', []):
+        if group.get('primaryId', group.get('id'))!=league: continue
+        for match in group.get('matches', []):
+            if team_key(match['home']['name'])!=team_key(home) or team_key(match['away']['name'])!=team_key(away): continue
+            if abs((utc(match['status']['utcTime'])-starts).total_seconds())<=900: found.append(match)
+    if len(found)!=1: return None
+    status=found[0]['status']
+    if not status.get('finished') or status.get('cancelled') or (status.get('reason') or {}).get('short')!='FT': return None
+    hg,ag=found[0]['home'].get('score'),found[0]['away'].get('score')
+    if not isinstance(hg,int) or not isinstance(ag,int) or isinstance(hg,bool) or isinstance(ag,bool): return None
+    return winner(hg,ag)
+
+
+def results(events, now=None):
+    """Résultats gratuits de matchs terminés : FotMob (rapide, coupes comprises) et football-data
+    (championnats). Une seule source suffit ; deux sources en désaccord → aucun résultat."""
+    now=now or datetime.now(timezone.utc)
+    rows=None; out=[]
+    for event in events[:300]:
+        try:
+            competition=event['competition']; starts=utc(event['startsAt'])
+            if competition not in COMPETITIONS or starts>now-timedelta(hours=2, minutes=15): continue
+            seen={}
+            try:
+                found=fotmob_result(competition, event['home'], event['away'], starts)
+                if found: seen['fotmob']=found
+            except (ValueError, KeyError, TypeError):
+                pass
+            code=COMPETITIONS[competition][1]
+            if code:
+                if rows is None:
+                    rows=[]
+                    year=now.year if now.month>=7 else now.year-1
+                    for league in {c for _, c in COMPETITIONS.values() if c}:
+                        try:
+                            raw,_=fetch(f'https://www.football-data.co.uk/mmz4281/{year%100:02d}{(year+1)%100:02d}/{league}.csv', 21600, False)
+                            rows.extend(parse_csv(raw, league))
+                        except ValueError:
+                            pass
+                h,a=team_key(event['home']),team_key(event['away'])
+                days={(starts+timedelta(days=d)).date().isoformat() for d in (-1,0,1)}
+                match=[r for r in rows if r['league']==code and r['home']==h and r['away']==a and r['date'] in days]
+                if len(match)==1: seen['football-data']=winner(match[0]['hg'],match[0]['ag'])
+            if seen and len(set(seen.values()))==1:
+                out.append({'id':event['id'],'winner':next(iter(seen.values())),'source':'+'.join(sorted(seen)),
+                            'observed_at':now.isoformat()})
+        except (ValueError, KeyError, TypeError):
+            continue
+    return {'results':out}
+
+
 def context(match, starts, now):
     url=BASE+'matchDetails?matchId='+str(match['id'])
     detail, observed=fetch(url, 300 if starts-now<timedelta(hours=3) else 1800)

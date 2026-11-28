@@ -53,6 +53,11 @@ public class HttpProbabilityEngine implements Providers.ProbabilityEngine {
     }
 
     @Override
+    public JsonNode footballResults(java.util.List<Map<String, Object>> events) {
+        return client.post().uri("/results/football").body(events).retrieve().body(JsonNode.class);
+    }
+
+    @Override
     public Object backtest(Object samples) {
         return client.post().uri("/backtest").body(samples).retrieve().body(JsonNode.class);
     }

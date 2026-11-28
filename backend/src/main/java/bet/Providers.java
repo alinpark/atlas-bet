@@ -42,6 +42,9 @@ public final class Providers {
 
         /** Résultats définitifs des événements demandés (identifiants event.id). */
         List<Result> results(List<Map<String, Object>> pendingEvents, Instant now);
+
+        /** Source gratuite : reçoit tous les matchs de football terminés, pas seulement ceux d'un pari virtuel. */
+        default boolean free() { return false; }
     }
 
     public record Ratings(double home, double away, Double homeSurface, Double awaySurface, String provenance) {}
@@ -61,6 +64,11 @@ public final class Providers {
         Forecast predict(String sport, String eventId, Instant featureTimestamp, Instant startsAt, Ratings ratings);
 
         Object backtest(Object samples);
+
+        /** Résultats à 90 minutes de sources gratuites (FotMob, football-data) ; liste vide si indisponible. */
+        default com.fasterxml.jackson.databind.JsonNode footballResults(List<Map<String, Object>> events) {
+            throw new UnsupportedOperationException("Football results unavailable");
+        }
 
         /** Classements Elo et résultats de la saison courante depuis les CSV football-data.co.uk. */
         com.fasterxml.jackson.databind.JsonNode footballData(List<Map<String, String>> seasons);

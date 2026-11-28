@@ -127,6 +127,30 @@ class SportModelTest(unittest.TestCase):
             state,_,_=source.load_state(NOW)
             self.assertTrue(all(r['date']=='2026-11-25' for r in state.history['a']))
 
+    def test_results_require_ninety_minutes_and_agreeing_sources(self):
+        kick='2026-11-22T15:00:00Z'
+        event={'id':'e1','competition':'soccer_spain_la_liga','home':'Barcelona','away':'Real Madrid','startsAt':kick}
+        match={'home':{'name':'Barcelona','score':2},'away':{'name':'Real Madrid','score':1},
+               'status':{'utcTime':kick,'finished':True,'reason':{'short':'FT'}}}
+        csv='Date,HomeTeam,AwayTeam,FTHG,FTAG\n22/11/26,Barcelona,Real Madrid,2,1\n'
+        def get(url,*_):
+            if 'football-data' in url: return (csv if 'SP1' in url else ''),NOW.isoformat()
+            return {'leagues':[{'primaryId':87,'matches':[match]}]},NOW.isoformat()
+        with patch.object(source,'fetch',side_effect=get):
+            r=source.results([event],NOW)['results']
+            self.assertEqual([(x['id'],x['winner'],x['source']) for x in r],[('e1','home','football-data+fotmob')])
+            csv='Date,HomeTeam,AwayTeam,FTHG,FTAG\n22/11/26,Barcelona,Real Madrid,1,1\n'
+            source_rows=source.results([event],NOW)['results']
+            self.assertEqual(source_rows,[],'désaccord entre sources : rien')
+            match['status']['reason']={'short':'AET'}
+            self.assertEqual(source.results([{**event,'competition':'soccer_uefa_champs_league'}],NOW)['results'],[],
+                             'prolongation : pas de résultat à 90 minutes')
+            match['status']['reason']={'short':'FT'}
+            cup=source.results([{**event,'competition':'soccer_uefa_champs_league'}],NOW)['results']
+            self.assertEqual([x['source'] for x in cup],[],'mauvaise ligue FotMob pour la coupe')
+            recent=source.results([{**event,'startsAt':(NOW-timedelta(hours=1)).isoformat()}],NOW)['results']
+            self.assertEqual(recent,[],'match pas encore terminé')
+
     def test_all_six_competitions_declared(self):
         self.assertEqual(len(source.COMPETITIONS),6)
         self.assertEqual(source.COMPETITIONS['soccer_uefa_europa_league'][0],73)

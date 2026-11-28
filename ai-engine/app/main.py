@@ -3,7 +3,7 @@ import os
 from hmac import compare_digest
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field
 
 from models import evaluate, predict
@@ -62,6 +62,20 @@ def sporting_analysis(request: SportingRequest):
         return analyze(request.model_dump(mode='json'))
     except (ValueError, KeyError, TypeError):
         raise HTTPException(503, 'Analyse sportive indisponible ; aucune prévision de remplacement')
+
+
+class FinishedMatch(BaseModel):
+    id: str = Field(min_length=1, max_length=200)
+    competition: str = Field(min_length=1, max_length=100)
+    home: str = Field(min_length=1, max_length=120)
+    away: str = Field(min_length=1, max_length=120)
+    startsAt: AwareDatetime
+
+
+@app.post('/results/football', dependencies=[Depends(authorize)])
+def football_results(events: list[FinishedMatch] = Body(max_length=300)):
+    from app.free_football import results
+    return results([e.model_dump(mode='json') for e in events])
 
 
 class Season(BaseModel):

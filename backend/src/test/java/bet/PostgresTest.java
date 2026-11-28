@@ -105,6 +105,14 @@ abstract class PostgresTest {
                             "winner", "home"))));
                 }
 
+                /** Résultats gratuits simulés : victoire à domicile pour les matchs « free-* » seulement. */
+                @Override
+                public com.fasterxml.jackson.databind.JsonNode footballResults(java.util.List<Map<String, Object>> events) {
+                    var found = events.stream().filter(e -> e.get("id").toString().startsWith("free-"))
+                        .map(e -> Map.of("id", e.get("id"), "winner", "home", "source", "fotmob")).toList();
+                    return new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(Map.of("results", found));
+                }
+
                 @Override
                 public Object backtest(Object samples) {
                     return Map.of("overall", Map.of("count", 2, "brier", 0.4, "log_loss", 0.6, "ece", 0.1),

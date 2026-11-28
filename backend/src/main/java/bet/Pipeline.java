@@ -422,9 +422,21 @@ public class Pipeline {
                           JOIN odds_snapshot s ON s.id=o.odds_id WHERE s.event_id=e.id)
                    OR EXISTS (SELECT 1 FROM research_observation o WHERE o.event_id=e.id))
             """); // Scores payants seulement pour régler un pari virtuel ; sinon football-data (gratuit).
+        List<Map<String, Object>> finished = null;
         for (var provider : resultsProviders) {
-            for (Result result : provider.results(pending, now)) {
-                recordResult(result);
+            if (provider.free() && finished == null) {
+                // Tous les vrais matchs de football terminés : nécessaire au suivi « favoris » et gratuit.
+                finished = db.queryForList(Observatory.EVENTS + """
+                     WHERE e.status='SCHEDULED' AND e.source='odds-api' AND c.sport='soccer'
+                       AND e.starts_at < now() - interval '135 minutes' AND e.starts_at > now() - interval '10 days'
+                     ORDER BY e.starts_at LIMIT 300""");
+            }
+            for (Result result : provider.results(provider.free() ? finished : pending, now)) {
+                try {
+                    recordResult(result);
+                } catch (ApiException error) {
+                    LOG.warn("Résultat ignoré pour {} ({}) : {}", result.eventId(), provider.name(), error.getMessage());
+                }
             }
         }
         var bets = db.queryForList("""
