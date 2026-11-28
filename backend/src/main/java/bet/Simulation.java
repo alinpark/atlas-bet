@@ -64,7 +64,8 @@ public class Simulation {
             ) SELECT x.id,x.event_id,x.at,e.starts_at,e.competition,hp.name AS home,ap.name AS away,
               s.price,s.outcome,s.bookmaker,s.observed_at,s.updated_at,
               -- FAVORITES : réglé à la fin du match comme chez un bookmaker, même si le résultat a été relevé plus tard.
-              CASE WHEN ? THEN least(r.observed_at,e.starts_at+interval '135 minutes') ELSE r.observed_at END AS resolved,
+              -- least() ignore NULL en PostgreSQL : sans résultat, le pari doit rester en attente.
+              CASE WHEN r.observed_at IS NULL THEN NULL WHEN ? THEN least(r.observed_at,e.starts_at+interval '135 minutes') ELSE r.observed_at END AS resolved,
               r.result->>'winner' AS winner,coalesce((r.result->>'cancelled')::boolean,false) AS cancelled
             FROM entries x JOIN event e ON e.id=x.event_id JOIN odds_snapshot s ON s.id=x.odds_id
             JOIN event_participant h ON h.event_id=e.id AND h.side='home' JOIN participant hp ON hp.id=h.participant_id

@@ -58,6 +58,9 @@ class SimulationApiTest extends PostgresTest {
      .filter(b->"FAV-fav-1".equals(b.get("id"))).findFirst().orElseThrow();
    var kickoff=db.queryForObject("SELECT starts_at FROM event WHERE id='fav-1'",java.sql.Timestamp.class).toInstant();
    assertEquals(kickoff.plusSeconds(135*60),java.time.Instant.parse(first.get("settled_at").toString()));
+   db.update("DELETE FROM result_snapshot WHERE event_id='fav-2'");
+   var pending=(Map<?,?>)((Map<?,?>)simulation.run("FAVORITES","",today.minusDays(1),today,new BigDecimal("200"),new BigDecimal("10"),new BigDecimal("50")).get("proportional")).get("summary");
+   assertEquals(1,pending.get("open"),"sans résultat : en attente, jamais perdu");assertEquals(0,pending.get("lost"));
    assertThrows(ApiException.class,()->simulation.run("DEMO","",today,today,new BigDecimal("200"),BigDecimal.TEN,new BigDecimal("50")),
      "50 % reste refusé hors de la stratégie favoris");
    assertEquals(0,db.queryForObject("SELECT count(*) FROM manual_bet",Integer.class));
