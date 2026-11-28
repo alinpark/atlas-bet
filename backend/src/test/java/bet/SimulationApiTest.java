@@ -43,7 +43,7 @@ class SimulationApiTest extends PostgresTest {
        FROM (VALUES ('pinnacle','home',?),('pinnacle','draw','5'),('pinnacle','away','9'),
                     ('winamax_fr','home',?),('betclic_fr','home','1.20')) x(b,o,p)""",g[0],g[1],g[1]);
    }
-   db.update("INSERT INTO result_snapshot(event_id,source,observed_at,result) VALUES ('fav-1','test',now()-interval '1 hour','{\"winner\":\"home\"}')");
+   db.update("INSERT INTO result_snapshot(event_id,source,observed_at,result) VALUES ('fav-1','test',now()-interval '1 minute','{\"winner\":\"home\"}')");
    db.update("INSERT INTO result_snapshot(event_id,source,observed_at,result) VALUES ('fav-2','test',now()-interval '1 hour','{\"winner\":\"away\"}')");
    var today=LocalDate.now(Rows.PARIS);
    var data=simulation.run("FAVORITES","",today.minusDays(1),today,new BigDecimal("200"),new BigDecimal("10"),new BigDecimal("50"));
@@ -53,6 +53,11 @@ class SimulationApiTest extends PostgresTest {
    assertEquals(0,new BigDecimal("200.00").compareTo((BigDecimal)s.get("staked")));
    assertEquals(0,new BigDecimal("130.00").compareTo((BigDecimal)s.get("capital")));
    assertTrue(data.get("caveat").toString().contains("argent fictif"));
+   // Résultat relevé tardivement : le pari est quand même réglé à la fin du match (coup d'envoi + 2 h 15).
+   var first=((java.util.List<?>)((Map<?,?>)data.get("proportional")).get("bets")).stream().map(b->(Map<?,?>)b)
+     .filter(b->"FAV-fav-1".equals(b.get("id"))).findFirst().orElseThrow();
+   var kickoff=db.queryForObject("SELECT starts_at FROM event WHERE id='fav-1'",java.sql.Timestamp.class).toInstant();
+   assertEquals(kickoff.plusSeconds(135*60),java.time.Instant.parse(first.get("settled_at").toString()));
    assertThrows(ApiException.class,()->simulation.run("DEMO","",today,today,new BigDecimal("200"),BigDecimal.TEN,new BigDecimal("50")),
      "50 % reste refusé hors de la stratégie favoris");
    assertEquals(0,db.queryForObject("SELECT count(*) FROM manual_bet",Integer.class));

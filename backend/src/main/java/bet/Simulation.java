@@ -62,7 +62,9 @@ public class Simulation {
             """;
         var rows=db.queryForList("WITH entries AS ("+entries+"""
             ) SELECT x.id,x.event_id,x.at,e.starts_at,e.competition,hp.name AS home,ap.name AS away,
-              s.price,s.outcome,s.bookmaker,s.observed_at,s.updated_at,r.observed_at AS resolved,
+              s.price,s.outcome,s.bookmaker,s.observed_at,s.updated_at,
+              -- FAVORITES : réglé à la fin du match comme chez un bookmaker, même si le résultat a été relevé plus tard.
+              CASE WHEN ? THEN least(r.observed_at,e.starts_at+interval '135 minutes') ELSE r.observed_at END AS resolved,
               r.result->>'winner' AS winner,coalesce((r.result->>'cancelled')::boolean,false) AS cancelled
             FROM entries x JOIN event e ON e.id=x.event_id JOIN odds_snapshot s ON s.id=x.odds_id
             JOIN event_participant h ON h.event_id=e.id AND h.side='home' JOIN participant hp ON hp.id=h.participant_id
@@ -72,7 +74,7 @@ public class Simulation {
               ORDER BY r.observed_at DESC,r.id DESC LIMIT 1) r ON true
             WHERE x.at>=? AND x.at<=? AND (e.source='DEMO')=? AND (?='' OR e.competition=?)
             ORDER BY x.at,x.id LIMIT 20001
-            """,Rows.sql(end),Rows.sql(begin),Rows.sql(end),source.equals("DEMO"),competition,competition);
+            """,favorites,Rows.sql(end),Rows.sql(begin),Rows.sql(end),source.equals("DEMO"),competition,competition);
         require(rows.size()<=20000,"Plus de 20 000 propositions : réduisez la période");
         var candidates=rows.stream().map(r->new Candidate(Rows.text(r,"id"),Rows.text(r,"event_id"),Rows.text(r,"competition"),Rows.text(r,"home"),Rows.text(r,"away"),Rows.text(r,"outcome"),Rows.text(r,"bookmaker"),Rows.decimal(r,"price"),Rows.instant(r,"at"),Rows.instant(r,"starts_at"),Rows.instant(r,"resolved"),Rows.text(r,"winner"),Boolean.TRUE.equals(r.get("cancelled")),source.equals("DEMO")||Observatory.fresh(r,Rows.instant(r,"at"),15))).toList();
         var policy=risk.status();var limits=new Limits(Rows.decimal(policy,"max_stake"),Rows.decimal(policy,"max_exposure"),Rows.decimal(policy,"max_daily_loss"),Rows.decimal(policy,"cap"));
@@ -82,7 +84,7 @@ public class Simulation {
         }
         return Map.of("source",source,"from",from,"to",to,"as_of",end,"limits",limits,
             "fixed",replay(candidates,capital,fixed,false,limits,begin,end),"proportional",replay(candidates,capital,percent,true,limits,begin,end),
-            "caveat",(favorites?"STRATÉGIE « FAVORIS, 50 % DU CAPITAL » : argent fictif, plafonds de risque volontairement ignorés pour montrer la stratégie telle quelle. Historique 2019-2026 : 89 % des séries de 3 mois ruinées (voir docs/validation/LEVERAGE_50_SIMULATION.json). ":"")+"Mises calculées selon vos règles, pas des montants historiquement proposés par Atlas. Limites actuelles appliquées à toute la période ; pauses historiques non reconstituées. Cotes enregistrées à la détection, disponibilité chez le bookmaker non garantie. Les gains ne rechargent pas les plafonds de pertes. Capital total = disponible + mises ouvertes à leur coût ; aucune valorisation en direct. Aucun pari placé.");
+            "caveat",(favorites?"STRATÉGIE « FAVORIS, 50 % DU CAPITAL » : argent fictif, plafonds de risque volontairement ignorés pour montrer la stratégie telle quelle. Historique 2019-2026 : 89 % des séries de 3 mois ruinées (voir docs/validation/LEVERAGE_50_SIMULATION.json). Chaque pari est réglé à la fin du match (coup d'envoi + 2 h 15), comme chez un bookmaker. ":"")+"Mises calculées selon vos règles, pas des montants historiquement proposés par Atlas. Limites actuelles appliquées à toute la période ; pauses historiques non reconstituées. Cotes enregistrées à la détection, disponibilité chez le bookmaker non garantie. Les gains ne rechargent pas les plafonds de pertes. Capital total = disponible + mises ouvertes à leur coût ; aucune valorisation en direct. Aucun pari placé.");
     }
     static class Open {
         Candidate c;BigDecimal stake;Map<String,Object> row;
