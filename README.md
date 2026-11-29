@@ -60,6 +60,8 @@ vos limites ANJ sur 7 jours chez chaque opérateur. Voir [docs/RISK_POLICY.md](d
 
 ## Documentation
 
+Le bot partagé route aussi les instructions Codex par projet : `/jackpot`, `/trade`, `/bet`, `/studio`, `/immobilier`, `/land` suivis du message. `/atlas` affiche l’aide. Chaque projet possède une file durable isolée et son propre chat Codex ; aucune instruction n’est exécutée par le bot lui-même. Les commandes sportives existantes restent inchangées. La relève nécessite le poste Codex actif ; sinon la file attend.
+
 [Architecture](docs/ARCHITECTURE.md) · [Modèles](docs/MODEL_CARD.md) ·
 [Fournisseurs](docs/DATA_PROVIDERS.md) · [Exploitation](docs/RUNBOOK.md) ·
 [Tests](docs/TEST_REPORT.md) · [Livraison](docs/RELEASE_REPORT.md) ·
