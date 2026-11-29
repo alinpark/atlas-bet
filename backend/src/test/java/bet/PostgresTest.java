@@ -48,7 +48,7 @@ abstract class PostgresTest {
             TRUNCATE manual_bet, bet_settlement, settlement_history, manual_bet_correction, risk_ledger, audit_event,
                      paper_bet, recommendation, opportunity, prediction, feature_snapshot, odds_snapshot,
                      result_snapshot, event_participant, event, participant, competition, telegram_outbox,
-                     telegram_delivery, telegram_callback, telegram_session, backtest_metric, backtest_run,
+                     telegram_delivery, telegram_callback, telegram_session, telegram_agent_inbox, backtest_metric, backtest_run,
                      provider_health, team_rating, team_news, collection_budget, competition_collection, competition_budget RESTART IDENTITY CASCADE
             """);
         db.update("""

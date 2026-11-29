@@ -254,7 +254,7 @@ class TelegramTest extends PostgresTest {
             public void answerCallback(String callbackId, String text) {}
         };
         var settings = new TelegramClient.Settings("dummy-token", "1000", false);
-        var polling = new TelegramBot(db, json, failing, settings, risk, reports);
+        var polling = new TelegramBot(db, json, failing, settings, risk, reports, new TelegramAgentRelay(db, failing, settings));
         assertEquals(1, polling.pollOnce());
         assertEquals(0, polling.pollOnce());
         assertEquals(List.of(0L, 2L), offsets);

@@ -28,15 +28,17 @@ public class TelegramBot {
     private final TelegramClient.Settings settings;
     private final RiskService risk;
     private final Reports reports;
+    private final TelegramAgentRelay agentRelay;
 
     public TelegramBot(JdbcTemplate db, ObjectMapper json, TelegramClient client, TelegramClient.Settings settings,
-                       RiskService risk, Reports reports) {
+                       RiskService risk, Reports reports, TelegramAgentRelay agentRelay) {
         this.db = db;
         this.json = json;
         this.client = client;
         this.settings = settings;
         this.risk = risk;
         this.reports = reports;
+        this.agentRelay = agentRelay;
     }
 
     /** Un lot de long polling. L'offset est enregistré AVANT le traitement : une update ne bloque jamais la file. */
@@ -49,13 +51,21 @@ public class TelegramBot {
         JsonNode updates = client.getUpdates(offset, 20);
         int count = 0;
         for (JsonNode update : updates) {
+            boolean relayed;
+            try {
+                // Persist agent instructions before acknowledging the Telegram offset.
+                relayed = update.has("message") && agentRelay.handle(update.path("message"));
+            } catch (Exception error) {
+                LOG.warn("Relais Telegram indisponible : {}", error.getClass().getSimpleName());
+                break;
+            }
             long next = update.path("update_id").asLong() + 1;
             db.update("""
                 INSERT INTO app_setting VALUES ('telegram_offset',?)
                 ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value
                 """, String.valueOf(next));
             try {
-                handle(update);
+                if (!relayed) handle(update);
             } catch (Exception error) {
                 LOG.warn("Update Telegram {} non traitée : {}", next - 1, error.getClass().getSimpleName());
             }
@@ -68,7 +78,7 @@ public class TelegramBot {
         if (update.has("callback_query")) {
             callback(update.path("callback_query"));
         } else if (update.has("message")) {
-            message(update.path("message"));
+            if (!agentRelay.handle(update.path("message"))) message(update.path("message"));
         }
     }
 

@@ -43,6 +43,11 @@ et `docker compose up -d --build --wait`. Détails : [docs/RUNBOOK.md](docs/RUNB
   Commandes : /today, /sports, /analysis, /performance, /budget, /history, /paper,
   /pause, /resume, /help. Boutons : Voir analyse, J'ai parié (saisie guidée mise → cote
   → issue → bookmaker → confirmation), Ignorer, Mettre en pause.
+  Le relais `/jackpot <instruction>` et les réponses aux messages `[Atlas Jackpot`
+  déposent une demande textuelle dans une file persistante pour le chat Codex Jackpot.
+  Il n'exécute aucune instruction lui-même. Le traitement nécessite le PC et Codex
+  actifs ; la file reste disponible lorsque le poste est éteint. Les commandes Bet
+  sont conservées. Claude n'est pas connecté à ce relais.
 - **Cotes réelles** : `ODDS_PROVIDER=theoddsapi`, `THE_ODDS_API_KEY`, `SPORTS_ODDS_COMPETITIONS`.
 - **Paris faits hors bot** : `POST /api/v1/manual-bets` avec `source: HORS_BOT`.
 
