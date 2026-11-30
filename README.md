@@ -44,10 +44,10 @@ et `docker compose up -d --build --wait`. Détails : [docs/RUNBOOK.md](docs/RUNB
   /pause, /resume, /help. Boutons : Voir analyse, J'ai parié (saisie guidée mise → cote
   → issue → bookmaker → confirmation), Ignorer, Mettre en pause.
   Le relais `/jackpot <instruction>` et les réponses aux messages `[Atlas Jackpot`
-  déposent une demande textuelle dans une file persistante pour le chat Codex Jackpot.
-  Il n'exécute aucune instruction lui-même. Le traitement nécessite le PC et Codex
+  déposent une demande textuelle dans une file persistante pour la session Claude Jackpot.
+  Il n'exécute aucune instruction lui-même. Le traitement nécessite le PC et Claude
   actifs ; la file reste disponible lorsque le poste est éteint. Les commandes Bet
-  sont conservées. Claude n'est pas connecté à ce relais.
+  sont conservées.
 - **Cotes réelles** : `ODDS_PROVIDER=theoddsapi`, `THE_ODDS_API_KEY`, `SPORTS_ODDS_COMPETITIONS`.
 - **Paris faits hors bot** : `POST /api/v1/manual-bets` avec `source: HORS_BOT`.
 
@@ -60,7 +60,7 @@ vos limites ANJ sur 7 jours chez chaque opérateur. Voir [docs/RISK_POLICY.md](d
 
 ## Documentation
 
-Le bot partagé route aussi les instructions Codex par projet : `/jackpot`, `/trade`, `/bet`, `/studio`, `/immobilier`, `/land` suivis du message. `/atlas` affiche l’aide. Chaque projet possède une file durable isolée et son propre chat Codex ; aucune instruction n’est exécutée par le bot lui-même. Les commandes sportives existantes restent inchangées. La relève nécessite le poste Codex actif ; sinon la file attend.
+Le bot partagé route aussi les instructions par projet : `/jackpot`, `/trade`, `/bet`, `/studio`, `/immobilier`, `/land` suivis du message. `/atlas` affiche l’aide. Chaque projet possède une file durable isolée et sa propre session Claude (reprise des projets Atlas par Claude le 29/11/2026, auparavant Codex) ; aucune instruction n’est exécutée par le bot lui-même. Les commandes sportives existantes restent inchangées. La relève nécessite le PC et l’application Claude actifs ; sinon la file attend.
 
 [Architecture](docs/ARCHITECTURE.md) · [Modèles](docs/MODEL_CARD.md) ·
 [Fournisseurs](docs/DATA_PROVIDERS.md) · [Exploitation](docs/RUNBOOK.md) ·

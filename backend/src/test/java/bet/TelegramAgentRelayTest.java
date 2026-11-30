@@ -66,7 +66,7 @@ class TelegramAgentRelayTest {
     @Test void projectRepliesStayInTheirOwnInboxAndExplicitCommandWins() {
         for (var project : TelegramAgentRelay.PROJECTS.entrySet()) {
             var m=message("suite");
-            var reply=json.createObjectNode().put("text", "["+project.getValue()+" · Codex] Résultat");
+            var reply=json.createObjectNode().put("text", "["+project.getValue()+" · Claude] Résultat");
             reply.set("from",json.createObjectNode().put("is_bot",true)); m.set("reply_to_message",reply);
             assertTrue(relay.handle(m));
             verify(db).queryForList(anyString(), eq(Long.class), eq(project.getKey()), eq(1000L), eq(42L), eq("suite"));

@@ -382,7 +382,7 @@ public class Reports {
             /pause — pause d'au moins 24 h
             /resume — reprise après la pause
             /annuler — abandonner une saisie en cours
-            /atlas — commandes Codex par projet (Jackpot, Trade, Bet, Studio, Immobilier, Land Hunter)
+            /atlas — commandes Claude par projet (Jackpot, Trade, Bet, Studio, Immobilier, Land Hunter)
             """ + WARNING;
     }
 }
