@@ -28,8 +28,11 @@ API : http://127.0.0.1:18082/api/v1 — OpenAPI : `/v3/api-docs` (compte de dém
 
 http://127.0.0.1:18082/ avec la même authentification : Aujourd'hui, dossiers de match,
 journal des engagements et laboratoire PAPER par compétition : Ligue 1, Premier League,
-Bundesliga, La Liga, Champions League et Europa League. Six pilotes descriptifs de
-365 jours, sans promotion automatique ni nouvelle alerte de mise ; ancien protocole archivé.
+Bundesliga, La Liga, Champions League et Europa League. Six pilotes descriptifs `window-v1`
+de 365 jours (entrée entre 60 et 50 minutes avant le match), sans promotion automatique ni
+nouvelle alerte de mise ; anciens protocoles (`fr-pinnacle-v1`, `market-v2`) archivés.
+Six mesures `spread-v1` chiffrent, sans seuil et sans pari test, l'écart entre la meilleure
+cote française et le prix Pinnacle ([protocole](docs/protocol/spread-v1.md)).
 Les clôtures manquantes et raisons d'abstention sont visibles. La collecte est ciblée
 autour des matchs, plafonnée à 400 crédits réservés par mois.
 Voir [le protocole, les limites et l'accès VPS](docs/OBSERVATORY.md).

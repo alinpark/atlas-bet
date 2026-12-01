@@ -65,26 +65,31 @@ public class Observatory {
     public int capture() {
         int count=0;
         for(var exp:db.queryForList("SELECT * FROM research_experiment WHERE capture_enabled ORDER BY id")) count+=capture(exp);
+        closeSpreads();
         return count;
     }
+    /** Mesures spread-v1 : écart sans seuil, table séparée, jamais comptées comme observations. */
+    static boolean measureOnly(Object experimentId) { return experimentId.toString().startsWith("spread-v1:"); }
     private int capture(Map<String,Object> exp) {
         var p=params(exp); Instant at=now();
         if (!at.isBefore(Rows.instant(exp,"ends_at"))) return 0;
+        boolean measure=measureOnly(exp.get("id"));
+        String recorded=measure?"spread_measurement":"research_observation";
         int min=p.path("entry_min_minutes").asInt(15), max=p.path("entry_max_minutes").asInt(60);
         db.update("""
             INSERT INTO research_scan(experiment_id,event_id,reason)
             SELECT ?,e.id,'Fenêtre manquée : aucun relevé exploitable à temps'
             FROM event e WHERE e.source='odds-api' AND e.competition=?
               AND e.starts_at>? AND e.starts_at<=? AND e.starts_at<? AND e.status<>'CANCELLED'
-              AND NOT EXISTS(SELECT 1 FROM research_observation o WHERE o.event_id=e.id AND o.experiment_id=?)
+              AND NOT EXISTS(SELECT 1 FROM %s o WHERE o.event_id=e.id AND o.experiment_id=?)
             ON CONFLICT DO NOTHING
-            """,exp.get("id"),exp.get("competition"),exp.get("started_at"),Rows.sql(at.plus(Duration.ofMinutes(min))),exp.get("ends_at"),exp.get("id"));
+            """.formatted(recorded),exp.get("id"),exp.get("competition"),exp.get("started_at"),Rows.sql(at.plus(Duration.ofMinutes(min))),exp.get("ends_at"),exp.get("id"));
         var events=db.queryForList("""
             SELECT e.id,e.starts_at FROM event e WHERE e.source='odds-api' AND e.competition=? AND e.status='SCHEDULED'
               AND e.starts_at>? AND e.starts_at<=? AND NOT EXISTS
-              (SELECT 1 FROM research_observation o WHERE o.event_id=e.id AND o.experiment_id=?)
+              (SELECT 1 FROM %s o WHERE o.event_id=e.id AND o.experiment_id=?)
             ORDER BY e.starts_at,e.id
-            """,exp.get("competition"),Rows.sql(at.plus(Duration.ofMinutes(min))),Rows.sql(at.plus(Duration.ofMinutes(max)).isBefore(Rows.instant(exp,"ends_at"))?at.plus(Duration.ofMinutes(max)):Rows.instant(exp,"ends_at")),exp.get("id"));
+            """.formatted(recorded),exp.get("competition"),Rows.sql(at.plus(Duration.ofMinutes(min))),Rows.sql(at.plus(Duration.ofMinutes(max)).isBefore(Rows.instant(exp,"ends_at"))?at.plus(Duration.ofMinutes(max)):Rows.instant(exp,"ends_at")),exp.get("id"));
         int count=0;
         for(var event:events) {
             Instant earliest=Rows.instant(event,"starts_at").minus(Duration.ofMinutes(max));
@@ -95,11 +100,28 @@ public class Observatory {
                 scan(exp,event,"Référence Pinnacle absente, incomplète ou périmée"); continue;
             }
             var refs=all.stream().filter(x->"pinnacle".equals(x.get("bookmaker"))).toList();
-            var best=all.stream().filter(x->TheOddsApi.FRENCH_BOOKS.contains(x.get("bookmaker")))
+            var admissible=all.stream().filter(x->TheOddsApi.FRENCH_BOOKS.contains(x.get("bookmaker")))
                 .filter(x->fresh(x,at,p.path("max_age_minutes").asInt()))
                 .filter(x->!Rows.instant(x,"observed_at").isBefore(Rows.instant(exp,"started_at")))
                 .filter(x->refs.stream().allMatch(r->Math.abs(Duration.between(Rows.instant(x,"updated_at"),Rows.instant(r,"updated_at")).toSeconds())<=p.path("max_skew_seconds").asInt()))
-                .filter(x->probabilities.containsKey(Rows.text(x,"outcome")))
+                .filter(x->probabilities.containsKey(Rows.text(x,"outcome"))).toList();
+            if(measure) {
+                var top=admissible.stream().sorted(Comparator.<Map<String,Object>>comparingDouble(x->edge(x,probabilities)).reversed()
+                    .thenComparing(x->Rows.text(x,"bookmaker")).thenComparing(x->Rows.text(x,"outcome"))).findFirst();
+                if(top.isEmpty()) { scan(exp,event,"Cotes françaises absentes, périmées ou désynchronisées"); continue; }
+                Map<String,Double> byBook=new TreeMap<>();
+                admissible.forEach(x->byBook.merge(Rows.text(x,"bookmaker"),edge(x,probabilities),Math::max));
+                var b=top.get();
+                try {
+                    db.update("""
+                        INSERT INTO spread_measurement(experiment_id,event_id,bookmaker,outcome,price,fair_probability,edge,by_bookmaker,starts_at_capture)
+                        VALUES (?,?,?,?,?,?,?,?::jsonb,?) ON CONFLICT DO NOTHING
+                        """,exp.get("id"),event.get("id"),b.get("bookmaker"),b.get("outcome"),b.get("price"),
+                        probabilities.get(Rows.text(b,"outcome")),edge(b,probabilities),json.writeValueAsString(byBook),event.get("starts_at"));
+                } catch(com.fasterxml.jackson.core.JsonProcessingException ex) { throw new IllegalStateException(ex); }
+                scan(exp,event,"Écart mesuré"); continue;
+            }
+            var best=admissible.stream()
                 .filter(x->edge(x,probabilities)>=p.path("threshold").asDouble())
                 .sorted(Comparator.<Map<String,Object>>comparingDouble(x->edge(x,probabilities)).reversed()
                     .thenComparing(x->Rows.text(x,"bookmaker")).thenComparing(x->Rows.text(x,"outcome")))
@@ -117,6 +139,20 @@ public class Observatory {
             scan(exp,event,"Pari test enregistré");
         }
         return count;
+    }
+    /** Clôture des mesures spread-v1 : un seul contrôle par match commencé, jamais de cote de substitution. */
+    private void closeSpreads() {
+        Instant at=now();
+        for(var m:db.queryForList("""
+            SELECT m.experiment_id,m.event_id,m.outcome,m.price,e.starts_at,x.parameters
+            FROM spread_measurement m JOIN event e ON e.id=m.event_id JOIN research_experiment x ON x.id=m.experiment_id
+            WHERE m.closed_at IS NULL AND e.starts_at<=? AND e.status<>'CANCELLED'
+            """,Rows.sql(at))) {
+            Instant start=Rows.instant(m,"starts_at");
+            var reference=fair(prices(Rows.text(m,"event_id"),start.minusMillis(1)),start,params(m).path("close_minutes").asInt(15));
+            Double close=reference.containsKey(Rows.text(m,"outcome"))?Rows.decimal(m,"price").doubleValue()*reference.get(Rows.text(m,"outcome"))-1:null;
+            db.update("UPDATE spread_measurement SET closed_at=now(),close_edge=? WHERE experiment_id=? AND event_id=?",close,m.get("experiment_id"),m.get("event_id"));
+        }
     }
     private void scan(Map<String,Object> exp,Map<String,Object> event,String reason) {
         db.update("INSERT INTO research_scan(experiment_id,event_id,reason) VALUES (?,?,?) ON CONFLICT(experiment_id,event_id) DO UPDATE SET checked_at=now(),reason=EXCLUDED.reason",exp.get("id"),event.get("id"),reason);
@@ -276,9 +312,50 @@ public class Observatory {
         summary.put("mean_clv",closed==0?null:clusters.values().stream().flatMap(List::stream).mapToDouble(Double::doubleValue).average().orElse(0));
         summary.put("checked",checked); summary.put("available",available); summary.put("decision",decision);
         exp.put("parameters",parameters);
-        return Map.of("experiment",exp,"summary",summary,"observations",observations,
+        Map<String,Object> result=new LinkedHashMap<>(Map.of("experiment",exp,"summary",summary,"observations",observations,
             "scans",db.queryForList("SELECT reason,count(*) AS count FROM research_scan WHERE experiment_id=? GROUP BY reason ORDER BY reason",id),
-            "caveat","PAPER à mise constante de 1 unité. Cotes proposées non garanties accessibles ; confirmations déclaratives. IC bootstrap par jour, 2 000 tirages ; au moins 20 jours. CLV positive ≠ rentabilité prouvée. Aucun changement automatique de modèle.");
+            "caveat","PAPER à mise constante de 1 unité. Cotes proposées non garanties accessibles ; confirmations déclaratives. IC bootstrap par jour, 2 000 tirages ; au moins 20 jours. CLV positive ≠ rentabilité prouvée. Aucun changement automatique de modèle."));
+        if(measureOnly(id)) result.put("spread",spread(id,parameters,at));
+        return result;
+    }
+    /** Synthèse spread-v1 : distribution des écarts, sans pari ni ROI. Règle de revue commune aux six compétitions. */
+    private Map<String,Object> spread(String id,com.fasterxml.jackson.databind.JsonNode p,Instant at) {
+        Map<String,Object> s=new LinkedHashMap<>(db.queryForMap("""
+            SELECT count(*) AS measured,avg(edge) AS mean_edge,max(edge) AS max_edge,
+                   count(*) FILTER (WHERE edge>=0) AS ge0,count(*) FILTER (WHERE edge>=0.01) AS ge1,
+                   count(*) FILTER (WHERE edge>=0.02) AS ge2,count(*) FILTER (WHERE edge>=0.03) AS ge3,
+                   count(closed_at) AS started,count(close_edge) AS closed,avg(close_edge) AS mean_close_edge
+            FROM spread_measurement WHERE experiment_id=?
+            """,id));
+        s.put("by_bookmaker",db.queryForList("""
+            SELECT b.key AS bookmaker,count(*) AS matches,avg(b.value::numeric) AS mean_edge,max(b.value::numeric) AS max_edge,
+                   count(*) FILTER (WHERE b.value::numeric>=0.03) AS ge3
+            FROM spread_measurement m CROSS JOIN LATERAL jsonb_each_text(m.by_bookmaker) b
+            WHERE m.experiment_id=? GROUP BY b.key ORDER BY b.key
+            """,id));
+        s.put("measurements",db.queryForList("""
+            SELECT m.event_id AS id,m.bookmaker,m.outcome,m.price,m.edge,m.created_at,m.closed_at,m.close_edge,e.starts_at,
+                   hp.name AS home,ap.name AS away
+            FROM spread_measurement m JOIN event e ON e.id=m.event_id
+            JOIN event_participant h ON h.event_id=e.id AND h.side='home' JOIN participant hp ON hp.id=h.participant_id
+            JOIN event_participant a ON a.event_id=e.id AND a.side='away' JOIN participant ap ON ap.id=a.participant_id
+            WHERE m.experiment_id=? ORDER BY m.created_at DESC LIMIT 200
+            """,id));
+        double edge=p.path("review_edge").asDouble(0.03),share=p.path("review_share").asDouble(0.02);
+        var pooled=db.queryForMap("""
+            SELECT (SELECT count(*) FROM spread_measurement) AS measured,
+                   (SELECT count(*) FROM spread_measurement WHERE edge>=?) AS hits,
+                   (SELECT min(started_at) FROM research_experiment WHERE id LIKE 'spread-v1:%') AS started_at
+            """,edge);
+        long measured=Rows.number(pooled,"measured"),hits=Rows.number(pooled,"hits");
+        Instant deadline=Rows.instant(pooled,"started_at").plus(Duration.ofDays(p.path("review_days").asInt(56)));
+        boolean due=measured>=p.path("review_events").asInt(400) || !at.isBefore(deadline);
+        pooled.put("deadline",deadline); pooled.put("review_events",p.path("review_events").asInt(400));
+        pooled.put("review_edge",edge); pooled.put("review_share",share);
+        pooled.put("status",!due?"MESURE EN COURS":measured==0?"AUCUNE MESURE À L'ÉCHÉANCE"
+            :(double)hits/measured<share?"PISTE CLOSE — ÉCARTS TROP RARES":"ÉCARTS À EXAMINER PAR COMPÉTITION ET BOOKMAKER");
+        s.put("review",pooled);
+        return s;
     }
     static double[] clusterInterval(Map<String,List<Double>> clusters) {
         if(clusters.size()<20) return null;

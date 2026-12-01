@@ -1,5 +1,18 @@
 # Observatoire Atlas Bet
 
+## Mesure d'écart spread-v1 — 1er décembre 2026
+
+Les pilotes `window-v1` n'enregistrent presque rien : sur 66 matchs suivis du 24/11 au 1/12,
+63 n'avaient aucun écart d'au moins 3 % (meilleure cote française en moyenne 4,2 % sous le
+prix Pinnacle sans marge). La migration V12 ajoute six expériences `spread-v1:<compétition>`
+qui mesurent cet écart pour chaque match, sans seuil, dans une table séparée
+(`spread_measurement`). Ce ne sont pas des paris test : rien ne part sur Telegram, rien
+n'entre dans `/paper` ni dans la simulation, aucun crédit supplémentaire n'est consommé.
+Le laboratoire affiche la distribution des écarts, le détail par bookmaker et l'écart à la
+clôture. Règle de revue fixée d'avance sur les six compétitions réunies : à 400 matchs ou
+56 jours, moins de 2 % d'écarts ≥ 3 % clôt la piste. Détail et limites :
+[protocole spread-v1](protocol/spread-v1.md). Les pilotes `window-v1` restent inchangés.
+
 ## Notifications PAPER et recherche historique — 21 novembre 2026
 
 Les jours où des matchs réels sont au calendrier, Telegram reçoit un point après
